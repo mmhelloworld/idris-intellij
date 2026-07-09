@@ -98,7 +98,8 @@ class IdrisConfigurable : Configurable {
             {
                 try {
                     handle = IdrisProcessHandle.start(
-                        executable, extraArgs, Paths.get(System.getProperty("user.home"))) {}
+                        io.github.mmhelloworld.idrisintellij.ide.CompilerLaunch.forExecutable(executable),
+                        extraArgs, Paths.get(System.getProperty("user.home"))) {}
                 } catch (e: Exception) {
                     failure = e
                 }

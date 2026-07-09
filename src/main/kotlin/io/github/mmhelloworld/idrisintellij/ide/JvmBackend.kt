@@ -28,9 +28,14 @@ object JvmBackend {
     // A -SNAPSHOT of a version is assumed to carry that version's fixes.
     private val JAR_VERSION = Regex("""idris-jvm-.*-(\d+)\.(\d+)\.(\d+)(-SNAPSHOT)?\.jar""")
 
-    fun detectVersion(executable: String): Version? {
+    fun detectVersion(executable: String): Version? = try {
+        detectVersion(Path.of(executable).toAbsolutePath().parent?.resolve("idris2_app"))
+    } catch (_: Exception) {
+        null
+    }
+
+    fun detectVersion(appDir: Path?): Version? {
         return try {
-            val appDir = Path.of(executable).toAbsolutePath().parent?.resolve("idris2_app")
             if (appDir == null || !Files.isDirectory(appDir)) return null
             Files.newDirectoryStream(appDir).use { entries ->
                 // In-place upgrades can leave stale older jars behind; trust the newest.

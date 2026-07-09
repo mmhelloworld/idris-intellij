@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- **Maven projects work with zero configuration.** When no executable path is configured and the ipkg root sits inside a Maven build (a `pom.xml` on its ancestor path), the plugin now uses the compiler distribution the [idris-maven-plugin](https://github.com/mmhelloworld/idris-maven-plugin) cached for that project (version derived from the `idris-jvm-runtime` dependency, or the `idris.compilerVersion` property) instead of whatever `idris2` is on PATH. This is the same compiler the build uses, with the project's Idris package dependencies installed in its prefix, so nested Maven modules get semantic highlighting without pointing the settings at a launcher by hand. The distribution must have been cached by a Maven build once (`mvn compile`). The compiler is started directly as `java -cp <idris2_app> idris2.JvmMain` on the IDE's own JRE — the same invocation the distribution's launcher script performs — so the script's execute bit (which zip extraction does not preserve) does not matter, and `IDRIS2_PREFIX` points at the distribution's `env/`, where the Maven plugin installs Idris package dependencies. An explicitly configured path still always wins.
+- **A load failure that renders no editor diagnostics now raises a notification.** When `:load-file` fails without any diagnostics in the file — typically an unresolvable `depends` package — the editor previously just showed lexical-only highlighting with the only trace in the status bar. A one-time-per-project-root warning balloon now reports the compiler's error and hints that dependencies must be installed for the compiler in use.
+
 ## 0.1.3
 
 ### Added

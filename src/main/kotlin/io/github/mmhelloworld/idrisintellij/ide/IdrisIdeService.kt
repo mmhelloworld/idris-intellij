@@ -57,6 +57,7 @@ class IdrisIdeService(private val project: Project) : Disposable {
     private val definitionCache = ConcurrentHashMap<String, List<NameLocation>>()
     private val consecutiveStartFailures = AtomicInteger(0)
     private val lastTimeoutNotice = java.util.concurrent.atomic.AtomicLong(0)
+    private val notifiedSilentLoadFailures = ConcurrentHashMap.newKeySet<Path>()
 
     companion object {
         private val LOG = Logger.getInstance(IdrisIdeService::class.java)
@@ -147,6 +148,13 @@ class IdrisIdeService(private val project: Project) : Disposable {
             if (error != null && isTimeout(error)) {
                 notifyLoadTimeout(file.name)
             }
+            if (load != null) {
+                if (load.success) {
+                    notifiedSilentLoadFailures.remove(root)
+                } else if (load.diagnostics.isEmpty()) {
+                    notifySilentLoadFailure(root, file.name, load.errorMessage)
+                }
+            }
             if (load != null && !project.isDisposed) {
                 lastSearchEdit = null // server-side search iterators reset on load
                 project.messageBus.syncPublisher(LOAD_FINISHED).loadFinished(file, load)
@@ -195,6 +203,35 @@ class IdrisIdeService(private val project: Project) : Disposable {
                     "Loading $fileName: no compiler output for ${idleSeconds}s and the idris2 process " +
                         "shows no CPU activity — it looks hung, so the session was dropped. " +
                         "It will restart on the next request.",
+                    NotificationType.WARNING,
+                )
+                .addAction(NotificationAction.createSimple("Open Idris settings") {
+                    ShowSettingsUtil.getInstance().showSettingsDialog(project, "Idris 2")
+                })
+                .notify(project)
+        }
+    }
+
+    /**
+     * A failed load with no diagnostics renders nothing in the editor, so the
+     * file just looks unhighlighted and the only trace is the status bar. The
+     * typical cause is an unresolvable `depends` package (built for a different
+     * compiler, or not installed at all). Fires once per ipkg root until a load
+     * there succeeds or the sessions are restarted.
+     */
+    private fun notifySilentLoadFailure(root: Path, fileName: String, errorMessage: String?) {
+        if (!notifiedSilentLoadFailures.add(root)) return
+        val reason = errorMessage?.trim()?.take(400) ?: "the compiler reported no diagnostics"
+        ApplicationManager.getApplication().invokeLater {
+            if (project.isDisposed) return@invokeLater
+            NotificationGroupManager.getInstance()
+                .getNotificationGroup("Idris")
+                .createNotification(
+                    "Idris could not load $fileName",
+                    "$reason<br/><br/>Semantic highlighting and diagnostics stay off until the file " +
+                        "loads. If the package has dependencies, make sure they are installed for the " +
+                        "compiler this project uses (for Maven projects: build once with mvn compile; " +
+                        "otherwise: idris2 --install the dependency).",
                     NotificationType.WARNING,
                 )
                 .addAction(NotificationAction.createSimple("Open Idris settings") {
@@ -290,7 +327,7 @@ class IdrisIdeService(private val project: Project) : Disposable {
         val settings = IdrisSettings.getInstance()
         val extraArgs = settings.extraArgs.split(' ').filter { it.isNotBlank() }
         return try {
-            val handle = IdrisProcessHandle.start(settings.resolveExecutable(), extraArgs, root) { cause ->
+            val handle = IdrisProcessHandle.start(resolveLaunchFor(root, settings), extraArgs, root) { cause ->
                 if (cause != null) LOG.warn("idris2 connection for $root closed", cause)
                 removeHandle(root)
             }
@@ -303,6 +340,22 @@ class IdrisIdeService(private val project: Project) : Disposable {
             }
             throw e
         }
+    }
+
+    /**
+     * An explicitly configured path always wins. With no configured path, a
+     * Maven-built project (pom.xml on the ipkg root's ancestor path) prefers
+     * the compiler distribution the idris-maven-plugin cached for it — same
+     * version as the build, dependencies installed in its prefix — over
+     * whatever `idris2` happens to be on PATH.
+     */
+    private fun resolveLaunchFor(root: Path, settings: IdrisSettings): CompilerLaunch {
+        settings.idris2Path.takeIf { it.isNotBlank() }?.let { return CompilerLaunch.forExecutable(it) }
+        MavenCompilerResolver.resolveFor(root)?.let { launch ->
+            LOG.info("Using Maven-cached compiler for $root: ${launch.displayName}")
+            return launch
+        }
+        return CompilerLaunch.forExecutable(settings.resolveExecutable())
     }
 
     private fun removeHandle(root: Path) {
@@ -350,6 +403,7 @@ class IdrisIdeService(private val project: Project) : Disposable {
         lastGoodLoadCache.clear()
         definitionCache.clear()
         consecutiveStartFailures.set(0)
+        notifiedSilentLoadFailures.clear()
         ApplicationManager.getApplication().executeOnPooledThread {
             current.forEach { it.destroy() }
         }

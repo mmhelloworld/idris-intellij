@@ -13,6 +13,29 @@ import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /**
+ * How to start a compiler process: the base [command] (`--ide-mode` and the
+ * user's extra args are appended by [IdrisProcessHandle.start]), extra
+ * [environment] entries merged over the inherited environment, the
+ * distribution's `idris2_app` directory for backend version detection (null
+ * when unknown, e.g. a Scheme build), and a [displayName] for error messages.
+ */
+data class CompilerLaunch(
+    val command: List<String>,
+    val environment: Map<String, String> = emptyMap(),
+    val appDir: Path? = null,
+    val displayName: String = command.first(),
+) {
+    companion object {
+        /** A plain `idris2` launcher (configured path or PATH discovery). */
+        fun forExecutable(executable: String): CompilerLaunch = CompilerLaunch(
+            command = listOf(executable),
+            appDir = runCatching { Path.of(executable).toAbsolutePath().parent?.resolve("idris2_app") }.getOrNull(),
+            displayName = executable,
+        )
+    }
+}
+
+/**
  * One `idris2 --ide-mode` process rooted at [root] (the directory whose `.ipkg`
  * governs module resolution). The compiler holds ONE loaded file at a time;
  * [loadedFilePath] tracks which.
@@ -71,18 +94,20 @@ class IdrisProcessHandle private constructor(
          * shell-sourced environment, so the launcher script can find `java`
          * even though macOS GUI apps don't have the user's shell PATH.
          */
-        fun start(executable: String, extraArgs: List<String>, root: Path, onClosed: (Throwable?) -> Unit): IdrisProcessHandle {
-            val backendVersion = JvmBackend.detectVersion(executable)
+        fun start(launch: CompilerLaunch, extraArgs: List<String>, root: Path, onClosed: (Throwable?) -> Unit): IdrisProcessHandle {
+            val displayName = launch.displayName
+            val backendVersion = JvmBackend.detectVersion(launch.appDir)
             if (backendVersion != null && backendVersion < JvmBackend.MINIMUM) {
                 throw IllegalStateException(
-                    "idris2-jvm $backendVersion ($executable) is older than the minimum supported " +
+                    "idris2-jvm $backendVersion ($displayName) is older than the minimum supported " +
                         "version ${JvmBackend.MINIMUM}. Install idris2-jvm ${JvmBackend.MINIMUM} or newer " +
                         "(GitHub releases or Maven Central) and update the path in " +
                         "Settings | Languages & Frameworks | Idris 2.")
             }
-            val commandLine = GeneralCommandLine(listOf(executable) + extraArgs + "--ide-mode")
+            val commandLine = GeneralCommandLine(launch.command + extraArgs + "--ide-mode")
                 .withWorkDirectory(root.toFile())
                 .withCharset(StandardCharsets.UTF_8)
+                .withEnvironment(launch.environment)
             val process = commandLine.createProcess()
 
             val recentStderr = ArrayDeque<String>()
@@ -124,7 +149,7 @@ class IdrisProcessHandle private constructor(
                 connection.close()
                 process.destroyForcibly()
                 fail(
-                    "idris2 ($executable) did not send the ide-mode greeting. " +
+                    "idris2 ($displayName) did not send the ide-mode greeting. " +
                         "Check the executable path in Settings | Languages & Frameworks | Idris 2.",
                     e,
                 )
@@ -138,7 +163,7 @@ class IdrisProcessHandle private constructor(
                     connection.close()
                     process.destroyForcibly()
                     fail(
-                        "This idris2 build ($executable) has the legacy JVM runtime stdio bug: " +
+                        "This idris2 build ($displayName) has the legacy JVM runtime stdio bug: " +
                             "ide-mode replies stall until more input arrives, so every request would time out. " +
                             "Point the plugin at idris2-jvm ${JvmBackend.MINIMUM} or newer " +
                             "in Settings | Languages & Frameworks | Idris 2.")
@@ -146,7 +171,7 @@ class IdrisProcessHandle private constructor(
                 RuntimeProbe.UNRESPONSIVE -> {
                     connection.close()
                     process.destroyForcibly()
-                    fail("idris2 ($executable) sent the ide-mode greeting but did not answer a probe command.")
+                    fail("idris2 ($displayName) sent the ide-mode greeting but did not answer a probe command.")
                 }
             }
             return IdrisProcessHandle(root, process, connection, version)
