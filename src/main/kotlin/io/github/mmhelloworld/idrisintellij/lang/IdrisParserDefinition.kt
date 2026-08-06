@@ -14,7 +14,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.tree.IFileElementType
 import com.intellij.psi.tree.TokenSet
 
-class IdrisFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, IdrisLanguage) {
+open class IdrisFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, IdrisLanguage) {
     override fun getFileType(): FileType = IdrisFileType
     override fun toString(): String = "Idris file"
 }

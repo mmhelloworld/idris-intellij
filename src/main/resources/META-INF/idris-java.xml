@@ -1,0 +1,31 @@
+<idea-plugin>
+    <!-- Run/debug support: requires the Java plugin (JDI debugger engine).
+         Loaded only when com.intellij.java is available. -->
+    <extensions defaultExtensionNs="com.intellij">
+        <configurationType implementation="io.github.mmhelloworld.idrisintellij.run.IdrisRunConfigurationType"/>
+        <stepsBeforeRunProvider
+            implementation="io.github.mmhelloworld.idrisintellij.run.IdrisBuildBeforeRunTaskProvider"/>
+        <xdebugger.breakpointType implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisLineBreakpointType"/>
+        <debugger.positionManagerFactory
+            implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisPositionManagerFactory"/>
+        <debugger.javaBreakpointHandlerFactory
+            implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisBreakpointHandlerFactory"/>
+        <debugger.syntheticProvider
+            implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisSyntheticProvider"/>
+        <debugger.compoundRendererProvider
+            implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisConstructorRendererProvider"/>
+        <debugger.compoundRendererProvider
+            implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisThunkRendererProvider"/>
+        <!-- Hover / Quick Evaluate: identifier extraction for Idris files. -->
+        <debuggerEditorTextProvider language="Idris"
+                                    implementationClass="io.github.mmhelloworld.idrisintellij.debugger.IdrisEditorTextProvider"/>
+        <!-- Expression evaluation (watches, Evaluate Expression, hover,
+             breakpoint conditions and log expressions) for Idris contexts.
+             Two registrations because factory selection matches the
+             context/expression file type exactly (.idr vs .lidr). -->
+        <debugger.codeFragmentFactory
+            implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisCodeFragmentFactory"/>
+        <debugger.codeFragmentFactory
+            implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisLiterateCodeFragmentFactory"/>
+    </extensions>
+</idea-plugin>

@@ -11,7 +11,9 @@ data Shape : Type where
 ||| Compute the area of a shape.
 public export
 area : Shape -> Double
-area (Circle radius) = pi * radius * radius
+area (Circle radius) =
+    let radiusSquared = radius * radius
+    in pi * radiusSquared
 area (Rectangle width height) = width * height
 
 -- Try the intentions here:

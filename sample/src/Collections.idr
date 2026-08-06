@@ -14,5 +14,4 @@ import Java.Util
 main : IO ()
 main = do
   xs <- the (IO (ArrayList String)) ArrayList.new
-  _ <- ArrayList.getFirst
   pure ()

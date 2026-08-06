@@ -19,6 +19,9 @@
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.lang</depends>
+    <!-- Run configurations and the debugger ride on the Java plugin's JDI
+         engine; optional so the language support still loads without it. -->
+    <depends optional="true" config-file="idris-java.xml">com.intellij.java</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <fileType name="Idris" language="Idris" extensions="idr;ipkg"

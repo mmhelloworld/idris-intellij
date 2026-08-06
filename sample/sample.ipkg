@@ -4,3 +4,6 @@ version = 0.1.0
 sourcedir = "src"
 
 modules = Main, Shapes, Collections
+
+main = Main
+executable = sample

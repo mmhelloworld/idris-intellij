@@ -21,6 +21,9 @@ repositories {
 dependencies {
     intellijPlatform {
         intellijIdeaCommunity("2024.2.4")
+        // Run/debug support reuses the Java debugger (JDI engine, breakpoints,
+        // position managers); optional at runtime via idris-java.xml.
+        bundledPlugin("com.intellij.java")
         testFramework(TestFrameworkType.Platform)
         zipSigner()
     }

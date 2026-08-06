@@ -38,6 +38,11 @@ any `idris2` build that speaks ide-mode protocol version 2.
   load; double-click navigates to the hole
 - Idris REPL tool window multiplexed over the same compiler session
 - Literate Idris (`.lidr`, bird-track style) with prose-aware highlighting
+- Run and debug JVM-backend programs (IntelliJ IDEA): an Idris run
+  configuration builds the `.ipkg` and launches its executable on the JVM;
+  Debug supports line breakpoints in `.idr`/`.lidr` files, stepping, and
+  stack frames labelled with Idris function names, with the runtime's
+  plumbing frames hidden ([guide and current limitations](docs/DEBUGGING.md))
 
 Known limitation: the ide-mode protocol has no rename and no position-based
 find-references, so those are not offered.
