@@ -10,6 +10,7 @@ import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
+import io.github.mmhelloworld.idrisintellij.navigation.IdrisJvmFfi
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.WindowManager
 import com.intellij.util.messages.Topic
@@ -317,6 +318,23 @@ class IdrisIdeService(private val project: Project) : Disposable {
         return locations
     }
 
+    /** `--jvm-classpath <module dependency classpath>` for the module containing [root]; empty if none. */
+    private fun classpathArgs(root: Path): List<String> {
+        val rootFile = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(root) ?: return emptyList()
+        val classpath = com.intellij.openapi.application.ReadAction.compute<String, RuntimeException> {
+            if (project.isDisposed) "" else IdrisJvmFfi.moduleClasspath(project, rootFile)
+        }
+        return if (classpath.isEmpty()) emptyList() else listOf("--jvm-classpath", classpath)
+    }
+
+    private fun hasPackageFile(root: Path): Boolean = try {
+        java.nio.file.Files.list(root).use { entries ->
+            entries.anyMatch { java.nio.file.Files.isRegularFile(it) && it.fileName.toString().endsWith(".ipkg") }
+        }
+    } catch (_: Exception) {
+        false
+    }
+
     @Synchronized
     private fun handleFor(root: Path): IdrisProcessHandle {
         handles[root]?.let { if (it.isAlive) return it else removeHandle(root) }
@@ -326,8 +344,16 @@ class IdrisIdeService(private val project: Project) : Disposable {
         }
         val settings = IdrisSettings.getInstance()
         val extraArgs = settings.extraArgs.split(' ').filter { it.isNotBlank() }
+        // A root is normally the directory holding the project's .ipkg. `--find-ipkg` makes the
+        // compiler apply that package file to the session: sourcedir, depends, and (JVM backend)
+        // the `jvmimports` whose generated bindings `:load-file` must be able to import.
+        val packageArgs = if (hasPackageFile(root) && "--find-ipkg" !in extraArgs) listOf("--find-ipkg") else emptyList()
+        // The package's `jvmimports` are reflected off the project's dependency classpath (JVM
+        // backend); the ide-mode process needs it the way a Maven build gets it from the plugin.
+        // A dependency change is picked up by 'Restart Idris'.
+        val classpathArgs = classpathArgs(root)
         return try {
-            val handle = IdrisProcessHandle.start(resolveLaunchFor(root, settings), extraArgs, root) { cause ->
+            val handle = IdrisProcessHandle.start(resolveLaunchFor(root, settings), extraArgs + packageArgs + classpathArgs, root) { cause ->
                 if (cause != null) LOG.warn("idris2 connection for $root closed", cause)
                 removeHandle(root)
             }

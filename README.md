@@ -28,8 +28,9 @@ any `idris2` build that speaks ide-mode protocol version 2.
   resolves to a generated Java marker, completion offers the class's full
   callable surface from the `:jvm-ffi-list` catalog — including members not yet
   emitted into the binding module — with each member's signature shown inline.
-  Accepting a not-yet-generated member (re)generates its binding in the
-  background via `idris2 --jvm-ffi-import` so the inserted reference resolves
+  Accepting a not-yet-generated member records the class in the package
+  file's `jvmimports` and regenerates the bindings in the background (under
+  `build/jvm-ffi`, as a build would) so the inserted reference resolves
 - Type-driven interactive editing via Alt-Enter intentions:
   case split, add clause, proof search (with "next solution" cycling),
   generate definition (also cyclable), make lemma, make case, make with,
