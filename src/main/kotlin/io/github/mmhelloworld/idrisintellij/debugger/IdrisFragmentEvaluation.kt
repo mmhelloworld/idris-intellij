@@ -23,12 +23,10 @@ import com.sun.jdi.ClassType
 import com.sun.jdi.Method
 import com.sun.jdi.Value
 import io.github.mmhelloworld.idrisintellij.debugger.IdrisFragmentSupport.TypedVariable
-import io.github.mmhelloworld.idrisintellij.ide.CompilerLaunch
 import io.github.mmhelloworld.idrisintellij.ide.IdrisIdeService
-import io.github.mmhelloworld.idrisintellij.ide.MavenCompilerResolver
+import io.github.mmhelloworld.idrisintellij.ide.IdrisCompilerResolver
 import io.github.mmhelloworld.idrisintellij.protocol.IdeCommands
 import io.github.mmhelloworld.idrisintellij.run.IdrisPackageFile
-import io.github.mmhelloworld.idrisintellij.settings.IdrisSettings
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -303,7 +301,7 @@ class IdrisFragmentEvaluator private constructor(
         val depends = projectIpkg?.let { IdrisFragmentSupport.parseDepends(Files.readString(it.path)) }.orEmpty()
         val projectTtc = (projectIpkg?.directory ?: root)
             .resolve(projectIpkg?.buildDir ?: "build").resolve("ttc")
-        val launch = resolveCompiler(root)
+        val launch = IdrisCompilerResolver.resolve(root)
 
         val scratch = Files.createTempDirectory("idris-debug-fragment")
         try {
@@ -371,11 +369,4 @@ class IdrisFragmentEvaluator private constructor(
         return runCatching { IdrisPackageFile.parse(path, Files.readString(path)) }.getOrNull()
     }
 
-    /** Same resolution order as the ide-mode launcher and the before-run build. */
-    private fun resolveCompiler(root: Path): CompilerLaunch {
-        val settings = IdrisSettings.getInstance()
-        settings.idris2Path.takeIf { it.isNotBlank() }?.let { return CompilerLaunch.forExecutable(it) }
-        MavenCompilerResolver.resolveFor(root)?.let { return it }
-        return CompilerLaunch.forExecutable(settings.resolveExecutable())
-    }
 }

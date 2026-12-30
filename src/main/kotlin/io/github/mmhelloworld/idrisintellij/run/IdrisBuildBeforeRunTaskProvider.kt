@@ -11,12 +11,10 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.progress.ProgressIndicatorProvider
 import com.intellij.openapi.util.Key
-import io.github.mmhelloworld.idrisintellij.ide.CompilerLaunch
-import io.github.mmhelloworld.idrisintellij.ide.MavenCompilerResolver
+import io.github.mmhelloworld.idrisintellij.ide.IdrisCompilerResolver
 import io.github.mmhelloworld.idrisintellij.lang.IdrisIcons
-import io.github.mmhelloworld.idrisintellij.settings.IdrisSettings
+import io.github.mmhelloworld.idrisintellij.navigation.IdrisJvmFfi
 import java.nio.charset.StandardCharsets
-import java.nio.file.Path
 import javax.swing.Icon
 
 /**
@@ -54,8 +52,12 @@ class IdrisBuildBeforeRunTaskProvider : BeforeRunTaskProvider<IdrisBuildBeforeRu
             notifyFailure(environment, "Cannot read the .ipkg file for '${runConfiguration.name}'")
             return false
         }
-        val launch = resolveCompiler(ipkg.directory)
-        val command = GeneralCommandLine(launch.command + listOf("--build", ipkg.path.fileName.toString()))
+        val launch = IdrisCompilerResolver.resolve(ipkg.directory)
+        // The package's `jvmimports` are reflected off the module's dependency classpath, which a
+        // Maven build gets from the idris-maven-plugin; without it the build cannot generate them.
+        val classpath = IdrisJvmFfi.moduleClasspath(environment.project, ipkg.directory)
+        val classpathArgs = if (classpath.isEmpty()) emptyList() else listOf("--jvm-classpath", classpath)
+        val command = GeneralCommandLine(launch.command + classpathArgs + listOf("--build", ipkg.path.fileName.toString()))
             .withWorkDirectory(ipkg.directory.toFile())
             .withCharset(StandardCharsets.UTF_8)
             .withEnvironment(launch.environment)
@@ -76,14 +78,6 @@ class IdrisBuildBeforeRunTaskProvider : BeforeRunTaskProvider<IdrisBuildBeforeRu
             return false
         }
         return true
-    }
-
-    /** Same resolution order as the ide-mode launcher: settings, Maven cache, PATH. */
-    private fun resolveCompiler(root: Path): CompilerLaunch {
-        val settings = IdrisSettings.getInstance()
-        settings.idris2Path.takeIf { it.isNotBlank() }?.let { return CompilerLaunch.forExecutable(it) }
-        MavenCompilerResolver.resolveFor(root)?.let { return it }
-        return CompilerLaunch.forExecutable(settings.resolveExecutable())
     }
 
     private fun notifyFailure(environment: ExecutionEnvironment, message: String) {

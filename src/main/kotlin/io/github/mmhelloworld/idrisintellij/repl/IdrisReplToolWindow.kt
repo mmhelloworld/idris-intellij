@@ -162,6 +162,7 @@ class IdrisReplPanel(private val project: Project) : SimpleToolWindowPanel(false
         AnAction("Restart Idris", "Restart all Idris compiler processes", AllIcons.Actions.Restart) {
         override fun actionPerformed(e: AnActionEvent) {
             IdrisIdeService.getInstance(project).restart()
+            com.intellij.codeInsight.daemon.DaemonCodeAnalyzer.getInstance(project).restart()
             console.print("Idris processes restarted\n", ConsoleViewContentType.SYSTEM_OUTPUT)
         }
     }

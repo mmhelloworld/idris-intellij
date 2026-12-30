@@ -132,6 +132,8 @@
     <projectListeners>
         <listener class="io.github.mmhelloworld.idrisintellij.ide.IdrisBuildOutputListener"
                   topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+        <listener class="io.github.mmhelloworld.idrisintellij.ide.IdrisModuleRootListener"
+                  topic="com.intellij.openapi.roots.ModuleRootListener"/>
     </projectListeners>
 
     <actions>
@@ -140,6 +142,13 @@
                 text="Reload Idris Project"
                 icon="AllIcons.Actions.Refresh"
                 description="Drop cached compiler results and re-analyse open files so changes built outside the IDE (e.g. a dependency rebuilt from the command line) are picked up.">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+        <action id="io.github.mmhelloworld.idrisintellij.Restart"
+                class="io.github.mmhelloworld.idrisintellij.actions.IdrisRestartAction"
+                text="Restart Idris"
+                icon="AllIcons.Actions.Restart"
+                description="Restart the Idris compiler processes of this project and re-analyse the open files. Use it after changing the compiler or when the editor stops showing types and errors.">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
     </actions>

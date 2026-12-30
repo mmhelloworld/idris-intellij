@@ -47,6 +47,7 @@ class IdrisExternalAnnotator : ExternalAnnotator<IdrisAnnotationInput, IdrisAnno
     override fun collectInformation(file: PsiFile, editor: Editor, hasErrors: Boolean): IdrisAnnotationInput? {
         val virtualFile = file.virtualFile ?: return null
         if (!virtualFile.isInLocalFileSystem) return null
+        if (!IdrisIdeService.isLoadable(virtualFile)) return null
         return IdrisAnnotationInput(file, virtualFile)
     }
 

@@ -3,6 +3,10 @@
          Loaded only when com.intellij.java is available. -->
     <extensions defaultExtensionNs="com.intellij">
         <configurationType implementation="io.github.mmhelloworld.idrisintellij.run.IdrisRunConfigurationType"/>
+        <runConfigurationProducer
+            implementation="io.github.mmhelloworld.idrisintellij.run.IdrisRunConfigurationProducer"/>
+        <runLineMarkerContributor language="Idris"
+                                  implementationClass="io.github.mmhelloworld.idrisintellij.run.IdrisRunLineMarkerContributor"/>
         <stepsBeforeRunProvider
             implementation="io.github.mmhelloworld.idrisintellij.run.IdrisBuildBeforeRunTaskProvider"/>
         <xdebugger.breakpointType implementation="io.github.mmhelloworld.idrisintellij.debugger.IdrisLineBreakpointType"/>

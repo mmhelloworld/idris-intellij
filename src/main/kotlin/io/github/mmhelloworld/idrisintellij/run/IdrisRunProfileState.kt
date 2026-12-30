@@ -8,6 +8,7 @@ import com.intellij.openapi.projectRoots.JavaSdkType
 import com.intellij.openapi.projectRoots.Sdk
 import com.intellij.openapi.projectRoots.SimpleJavaSdkType
 import com.intellij.openapi.roots.ProjectRootManager
+import io.github.mmhelloworld.idrisintellij.navigation.IdrisJvmFfi
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.isDirectory
@@ -42,6 +43,12 @@ class IdrisRunProfileState(
                 .filter { it.name.endsWith(".jar") }
                 .forEach { parameters.classPath.add(it.toString()) }
         }
+        // The Java libraries the program calls through the FFI: the module's dependencies (what
+        // `mvn idris:run` puts on the classpath) and the package file's own `jvmclasspath`. They
+        // follow the build output so the freshly built classes win over a stale module output.
+        IdrisJvmFfi.moduleClasspathEntries(configuration.project, ipkg.directory)
+            .forEach { parameters.classPath.add(it) }
+        ipkg.jvmClasspathEntries().forEach { parameters.classPath.add(it.toString()) }
         parameters.mainClass = findMainClass(appDir, ipkg)
         parameters.vmParametersList.addParametersString(configuration.vmOptions)
         parameters.programParametersList.addParametersString(configuration.programArguments)

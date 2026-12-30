@@ -28,9 +28,11 @@ any `idris2` build that speaks ide-mode protocol version 2.
   resolves to a generated Java marker, completion offers the class's full
   callable surface from the `:jvm-ffi-list` catalog — including members not yet
   emitted into the binding module — with each member's signature shown inline.
-  Accepting a not-yet-generated member records the class in the package
-  file's `jvmimports` and regenerates the bindings in the background (under
-  `build/jvm-ffi`, as a build would) so the inserted reference resolves
+  Accepting a not-yet-generated member imports the class in the source file
+  (`import Java.Util.ArrayList`; with a backend older than 0.8.9 it records the
+  class in the package file's `jvmimports` instead) and regenerates the
+  bindings in the background (under `build/jvm-ffi`, as a build would) so the
+  inserted reference resolves
 - Type-driven interactive editing via Alt-Enter intentions:
   case split, add clause, proof search (with "next solution" cycling),
   generate definition (also cyclable), make lemma, make case, make with,
@@ -40,7 +42,9 @@ any `idris2` build that speaks ide-mode protocol version 2.
 - Idris REPL tool window multiplexed over the same compiler session
 - Literate Idris (`.lidr`, bird-track style) with prose-aware highlighting
 - Run and debug JVM-backend programs (IntelliJ IDEA): an Idris run
-  configuration builds the `.ipkg` and launches its executable on the JVM;
+  configuration builds the `.ipkg` and launches its executable on the JVM
+  with the module's Java dependencies on the classpath (the gutter icon on
+  `main`, or Run from the `.ipkg`, creates one);
   Debug supports line breakpoints in `.idr`/`.lidr` files, stepping, and
   stack frames labelled with Idris function names, with the runtime's
   plumbing frames hidden ([guide and current limitations](docs/DEBUGGING.md))
@@ -118,6 +122,9 @@ An Idris REPL multiplexed over the same compiler session:
    Maven Central) — older JVM builds have a blocking-`fEOF` runtime bug that
    stalls ide-mode replies (see docs/PROTOCOL.md), and the plugin refuses to
    start against them; Scheme-built compilers of any version are fine.
+   A Maven project needs no setting and ignores this one: it uses the
+   compiler version its `pom.xml` declares, from the idris-maven-plugin's
+   cache (build once with `mvn compile` to populate it).
 2. Open any project containing `.idr` files. The plugin spawns one
    `idris2 --ide-mode` process per `.ipkg` root (falling back to the content
    root) and loads files as you open/save them.

@@ -41,7 +41,7 @@ class IdrisConfigurable : Configurable {
 
         panel = FormBuilder.createFormBuilder()
             .addLabeledComponent("idris2 executable:", pathField)
-            .addTooltip("Leave empty to use idris2 from PATH. JAVA_OPTS is honored by the JVM launcher script.")
+            .addTooltip("Leave empty to use idris2 from PATH. A Maven project always uses the compiler version its pom declares. JAVA_OPTS is honored by the JVM launcher script.")
             .addLabeledComponent("Compiler idle timeout (seconds):", timeoutSpinner)
             .addTooltip("Requests fail after this long without compiler output IF the idris2 process is also idle (no CPU). A busy compiler is never timed out (1h hard cap).")
             .addLabeledComponent("Extra arguments:", extraArgsField)

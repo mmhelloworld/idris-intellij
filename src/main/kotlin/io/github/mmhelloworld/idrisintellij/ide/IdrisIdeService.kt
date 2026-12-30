@@ -50,6 +50,8 @@ data class LoadResult(
 class IdrisIdeService(private val project: Project) : Disposable {
 
     private val handles = ConcurrentHashMap<Path, IdrisProcessHandle>()
+    // The `--jvm-classpath` arguments each live session was started with.
+    private val sessionClasspaths = ConcurrentHashMap<Path, List<String>>()
     private val loadCache = ConcurrentHashMap<String, LoadResult>()
     // Last load that actually produced highlights. Survives subsequent dirty/failed-parse loads, so
     // completion can keep resolving names while you are mid-edit (when `loadCache` is stale or empty).
@@ -57,6 +59,8 @@ class IdrisIdeService(private val project: Project) : Disposable {
     private val inFlightLoads = ConcurrentHashMap<String, CompletableFuture<LoadResult>>()
     private val definitionCache = ConcurrentHashMap<String, List<NameLocation>>()
     private val consecutiveStartFailures = AtomicInteger(0)
+    // The compiler command the failures above were counted for; guarded by handleFor's lock.
+    private var lastFailedCommand: List<String>? = null
     private val lastTimeoutNotice = java.util.concurrent.atomic.AtomicLong(0)
     private val notifiedSilentLoadFailures = ConcurrentHashMap.newKeySet<Path>()
 
@@ -64,6 +68,12 @@ class IdrisIdeService(private val project: Project) : Disposable {
         private val LOG = Logger.getInstance(IdrisIdeService::class.java)
         const val DEFAULT_TIMEOUT_MS = 30_000L
         private const val TIMEOUT_NOTICE_INTERVAL_MS = 5 * 60_000L
+
+        /**
+         * Package files share the Idris file type for highlighting, but they are not modules: the
+         * compiler cannot `:load-file` one ("not in the source directory").
+         */
+        fun isLoadable(file: VirtualFile): Boolean = file.extension != "ipkg"
 
         fun getInstance(project: Project): IdrisIdeService =
             project.getService(IdrisIdeService::class.java)
@@ -99,6 +109,10 @@ class IdrisIdeService(private val project: Project) : Disposable {
      * Fresh = same modification stamp AND still the process's loaded file.
      */
     fun ensureLoaded(file: VirtualFile): CompletableFuture<LoadResult> {
+        if (!isLoadable(file)) {
+            return CompletableFuture.failedFuture(
+                IllegalStateException("${file.name} is a package file, not an Idris module"))
+        }
         val path = file.path
         val stamp = currentStamp(file)
         val root = rootFor(file)
@@ -320,10 +334,7 @@ class IdrisIdeService(private val project: Project) : Disposable {
 
     /** `--jvm-classpath <module dependency classpath>` for the module containing [root]; empty if none. */
     private fun classpathArgs(root: Path): List<String> {
-        val rootFile = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(root) ?: return emptyList()
-        val classpath = com.intellij.openapi.application.ReadAction.compute<String, RuntimeException> {
-            if (project.isDisposed) "" else IdrisJvmFfi.moduleClasspath(project, rootFile)
-        }
+        val classpath = IdrisJvmFfi.moduleClasspath(project, root)
         return if (classpath.isEmpty()) emptyList() else listOf("--jvm-classpath", classpath)
     }
 
@@ -338,9 +349,15 @@ class IdrisIdeService(private val project: Project) : Disposable {
     @Synchronized
     private fun handleFor(root: Path): IdrisProcessHandle {
         handles[root]?.let { if (it.isAlive) return it else removeHandle(root) }
+        val launch = IdrisCompilerResolver.resolve(root)
+        // Giving up after repeated failures only holds for the compiler that failed. Once a
+        // different one resolves (a Maven build has just cached the version the pom declares, or
+        // the settings changed), it gets a fresh start without a manual 'Restart Idris'.
+        if (launch.command != lastFailedCommand) consecutiveStartFailures.set(0)
         if (consecutiveStartFailures.get() >= 3) {
             throw IllegalStateException(
-                "idris2 failed to start ${consecutiveStartFailures.get()} times; fix the path in Settings | Languages & Frameworks | Idris 2 and use 'Restart Idris'")
+                "idris2 (${launch.displayName}) failed to start ${consecutiveStartFailures.get()} times; " +
+                    "fix the path in Settings | Languages & Frameworks | Idris 2 and use Tools | Restart Idris")
         }
         val settings = IdrisSettings.getInstance()
         val extraArgs = settings.extraArgs.split(' ').filter { it.isNotBlank() }
@@ -350,17 +367,20 @@ class IdrisIdeService(private val project: Project) : Disposable {
         val packageArgs = if (hasPackageFile(root) && "--find-ipkg" !in extraArgs) listOf("--find-ipkg") else emptyList()
         // The package's `jvmimports` are reflected off the project's dependency classpath (JVM
         // backend); the ide-mode process needs it the way a Maven build gets it from the plugin.
-        // A dependency change is picked up by 'Restart Idris'.
+        // A dependency change restarts the session, see [restartIfClasspathChanged].
         val classpathArgs = classpathArgs(root)
         return try {
-            val handle = IdrisProcessHandle.start(resolveLaunchFor(root, settings), extraArgs + packageArgs + classpathArgs, root) { cause ->
+            LOG.info("Starting ide-mode for $root with ${launch.displayName}")
+            val handle = IdrisProcessHandle.start(launch, extraArgs + packageArgs + classpathArgs, root) { cause ->
                 if (cause != null) LOG.warn("idris2 connection for $root closed", cause)
                 removeHandle(root)
             }
             consecutiveStartFailures.set(0)
             handles[root] = handle
+            sessionClasspaths[root] = classpathArgs
             handle
         } catch (e: Exception) {
+            lastFailedCommand = launch.command
             if (consecutiveStartFailures.incrementAndGet() >= 3) {
                 notifyStartupFailure(e)
             }
@@ -369,23 +389,30 @@ class IdrisIdeService(private val project: Project) : Disposable {
     }
 
     /**
-     * An explicitly configured path always wins. With no configured path, a
-     * Maven-built project (pom.xml on the ipkg root's ancestor path) prefers
-     * the compiler distribution the idris-maven-plugin cached for it — same
-     * version as the build, dependencies installed in its prefix — over
-     * whatever `idris2` happens to be on PATH.
+     * Restarts the sessions when a live one was started with a dependency
+     * classpath that is no longer the module's. The usual case is the first
+     * open of a Maven project: the editor asks for a session before the Maven
+     * import has attached any library, so the compiler starts with no classpath
+     * and cannot reflect the package's `jvmimports`. Call off the EDT.
      */
-    private fun resolveLaunchFor(root: Path, settings: IdrisSettings): CompilerLaunch {
-        settings.idris2Path.takeIf { it.isNotBlank() }?.let { return CompilerLaunch.forExecutable(it) }
-        MavenCompilerResolver.resolveFor(root)?.let { launch ->
-            LOG.info("Using Maven-cached compiler for $root: ${launch.displayName}")
-            return launch
+    fun restartIfClasspathChanged() {
+        val stale = handles.keys.any { root ->
+            val started = sessionClasspaths[root] ?: return@any false
+            started != classpathArgs(root)
         }
-        return CompilerLaunch.forExecutable(settings.resolveExecutable())
+        if (!stale || project.isDisposed) return
+        LOG.info("Module dependency classpath changed; restarting Idris sessions")
+        restart()
+        ApplicationManager.getApplication().invokeLater {
+            if (!project.isDisposed) {
+                com.intellij.codeInsight.daemon.DaemonCodeAnalyzer.getInstance(project).restart()
+            }
+        }
     }
 
     private fun removeHandle(root: Path) {
         handles.remove(root)
+        sessionClasspaths.remove(root)
         val orphaned = { path: String -> handles.values.none { it.loadedFilePath == path } }
         loadCache.keys.removeIf(orphaned)
         lastGoodLoadCache.keys.removeIf(orphaned)
@@ -400,6 +427,13 @@ class IdrisIdeService(private val project: Project) : Disposable {
                     "Could not start idris2 in ide-mode: ${cause.message}",
                     NotificationType.ERROR,
                 )
+                .addAction(NotificationAction.createSimpleExpiring("Restart Idris") {
+                    restart()
+                    com.intellij.codeInsight.daemon.DaemonCodeAnalyzer.getInstance(project).restart()
+                })
+                .addAction(NotificationAction.createSimple("Open Idris settings") {
+                    ShowSettingsUtil.getInstance().showSettingsDialog(project, "Idris 2")
+                })
                 .notify(project)
         }
     }
@@ -425,6 +459,7 @@ class IdrisIdeService(private val project: Project) : Disposable {
     fun restart() {
         val current = handles.values.toList()
         handles.clear()
+        sessionClasspaths.clear()
         loadCache.clear()
         lastGoodLoadCache.clear()
         definitionCache.clear()
