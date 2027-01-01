@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.4
+
 ### Changed
 
 - **Java-FFI bindings follow the package file.** With an Idris 2 JVM backend of **0.8.7 or later**, accepting a not-yet-generated Java member adds its class to the `jvmimports` field of the project's `.ipkg` (creating the field if needed) and regenerates the bindings with `idris2 --find-ipkg --check`, exactly as a build does: the modules land under `<build dir>/jvm-ffi`, nothing is written into the source tree, and a Maven or command-line build of the same package sees the same imports. Older backends keep the previous `--jvm-ffi-import` flow. The ide-mode compiler process is now started with `--find-ipkg` whenever its root holds a package file, so the package's `sourcedir`, `depends` and `jvmimports` apply to the editing session (the generated bindings are importable on `:load-file` without a restart), and with the module's dependency classpath as `--jvm-classpath` so those imports reflect the project's own libraries; the session restarts by itself when the module's dependencies change (a Maven sync), so a project opened for the first time gets its bindings as soon as the import finishes. When a class cannot be reflected the compiler warns and the session continues, so one bad import no longer blocks highlighting of the rest of the file.
